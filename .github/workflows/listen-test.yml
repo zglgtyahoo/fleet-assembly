@@ -33,7 +33,7 @@ jobs:
           mkdir -p work && tar -xzf bundle.tar.gz -C work
           ls -la work work/audio work/scripts
       - name: Install listener deps
-        run: pip install -q faster-whisper numpy
+        run: pip install -q faster-whisper==1.2.1 ctranslate2==4.9.1 numpy==2.5.5
       - name: Score one gold set
         run: |
           cd work

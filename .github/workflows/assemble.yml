@@ -1,0 +1,27 @@
+name: muse-assembly
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_url:
+        description: "presigned manifest GET URL"
+        required: true
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl > /dev/null
+      - name: Fetch job
+        env:
+          MANIFEST_URL: ${{ inputs.manifest_url }}
+        run: python3 fetch_job.py
+      - name: Assemble and return
+        run: |
+          if [ ! -f job.env ]; then echo idle-run; exit 0; fi
+          . ./job.env
+          curl -sS -o bundle.tar.gz "$BUNDLE_URL"
+          mkdir -p work && tar -xzf bundle.tar.gz -C work
+          python3 work/assemble_ci.py work/script.json work/seg result.m4a
+          curl -sS -T result.m4a "$RESULT_PUT_URL"
+          echo "assembled-and-returned $SET_KEY"

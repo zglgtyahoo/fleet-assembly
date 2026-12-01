@@ -1,0 +1,35 @@
+name: muse-videocheck
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_url:
+        description: "presigned bundle GET URL"
+        required: true
+      result_put_url:
+        description: "presigned result PUT URL"
+        required: true
+      key:
+        description: "gold set key"
+        required: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl > /dev/null
+      - name: Fetch bundle and verify
+        env:
+          BUNDLE_URL: ${{ inputs.bundle_url }}
+          RESULT_PUT_URL: ${{ inputs.result_put_url }}
+        run: |
+          curl -sS -o bundle.tar.gz "$BUNDLE_URL"
+          mkdir -p work && tar -xzf bundle.tar.gz -C work
+          set +e
+          (cd work && python3 verify_ci.py manifest.json > verify_stdout.txt 2> verify_err.txt)
+          rc=$?
+          cp work/result.json result.json 2>/dev/null || echo "{\"workflow_rc\": $rc, \"note\": \"verify produced no result.json\"}" > result.json
+          echo "--- verify stderr tail ---"
+          tail -c 1200 work/verify_err.txt || true
+          curl -sS -T result.json "$RESULT_PUT_URL"
+          echo "verify rc=$rc, result uploaded"

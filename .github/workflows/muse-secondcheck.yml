@@ -1,0 +1,37 @@
+name: muse-secondcheck
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_url:
+        description: "presigned bundle GET URL (tar.gz: second_check_ci.py + manifest.json)"
+        required: true
+      result_put_url:
+        description: "presigned result PUT URL"
+        required: true
+      key:
+        description: "set key"
+        required: true
+jobs:
+  secondcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg + yt-dlp
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl > /dev/null
+          pip install -q "yt-dlp[impersonate]"
+      - name: Fetch bundle and run second check
+        env:
+          BUNDLE_URL: ${{ inputs.bundle_url }}
+          RESULT_PUT_URL: ${{ inputs.result_put_url }}
+        run: |
+          curl -sS -o bundle.tar.gz "$BUNDLE_URL"
+          mkdir -p work && tar -xzf bundle.tar.gz -C work
+          set +e
+          (cd work && python3 second_check_ci.py manifest.json > run_stdout.txt 2> run_err.txt)
+          rc=$?
+          cp work/result.json result.json 2>/dev/null || echo "{\"workflow_rc\": $rc, \"verdict\": \"DATA_GAP\", \"reason\": \"second_check_ci produced no result.json\"}" > result.json
+          echo "--- run stderr tail ---"
+          tail -c 1200 work/run_err.txt || true
+          curl -sS -T result.json "$RESULT_PUT_URL"
+          echo "secondcheck rc=$rc, result uploaded"
